@@ -1,24 +1,16 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, test } from 'node:test'
+import { test } from 'node:test'
 
-import { NotesStore, sortNotes, cleanColor, COLORS } from '../lib/store.js'
+import { NotesStore, sortNotes, cleanColor, COLORS, coerceRecord, MAX_NOTES } from '../lib/store.js'
+import { memoryTable } from './helpers/memory-table.mjs'
 
-const dirs = []
-async function freshStore() {
-  const dir = await mkdtemp(join(tmpdir(), 'dsh-sticky-wall-store-'))
-  dirs.push(dir)
-  return new NotesStore({ dir })
+function freshStore(initial) {
+  const table = memoryTable(initial)
+  return { store: new NotesStore({ table }), table }
 }
 
-afterEach(async () => {
-  while (dirs.length > 0) await rm(dirs.pop(), { recursive: true, force: true })
-})
-
 test('add stores a trimmed note and persists it', async () => {
-  const store = await freshStore()
+  const { store, table } = freshStore()
   const note = await store.add({ text: '  第一张便签\n第二行  ', color: 'sky', category: '  产品   想法 ' })
   assert.equal(note.text, '第一张便签\n第二行')
   assert.equal(note.color, 'sky')
@@ -29,14 +21,13 @@ test('add stores a trimmed note and persists it', async () => {
   assert.equal(wall.length, 1)
   assert.equal(wall[0].id, note.id)
 
-  const disk = JSON.parse(await readFile(join(store.dir, 'notes.json'), 'utf8'))
-  assert.equal(disk.version, 1)
-  assert.equal(disk.notes.length, 1)
-  assert.equal(disk.notes[0].text, note.text)
+  const saved = table.get(note.id)
+  assert.ok(saved, 'the note reached the table')
+  assert.equal(saved.text, note.text)
 })
 
 test('empty text is rejected', async () => {
-  const store = await freshStore()
+  const { store } = freshStore()
   await store.ready()
   assert.throws(() => store.add({ text: '   ' }), /空/)
 })
@@ -56,7 +47,7 @@ test('legacy colour names migrate to the current palette', async () => {
 })
 
 test('update, pin, recolour and remove', async () => {
-  const store = await freshStore()
+  const { store, table } = freshStore()
   const first = await store.add({ text: '一' })
   const second = await store.add({ text: '二' })
   await store.update(first.id, { text: '改过的', category: '工作' })
@@ -72,6 +63,7 @@ test('update, pin, recolour and remove', async () => {
   assert.equal(removed.id, first.id)
   wall = store.snapshot()
   assert.deepEqual(wall.map((note) => note.id), [second.id])
+  assert.equal(table.get(first.id), undefined, 'the removed record left the table')
 })
 
 test('sortNotes puts pinned first, then most recently touched', () => {
@@ -84,24 +76,22 @@ test('sortNotes puts pinned first, then most recently touched', () => {
   assert.deepEqual(sorted.map((note) => note.id), ['b', 'c', 'a'])
 })
 
-test('archive and restore keep the note out of the wall flow', async () => {
-  const store = await freshStore()
+test('archive keeps the note out of the wall flow and persists archivedAt', async () => {
+  const { store, table } = freshStore()
   const note = await store.add({ text: '旧想法' })
   await store.update(note.id, { archived: true })
   let saved = store.get(note.id)
   assert.equal(typeof saved.archivedAt, 'number')
-
-  await store.ready()
-  const disk = JSON.parse(await readFile(join(store.dir, 'notes.json'), 'utf8'))
-  assert.equal(typeof disk.notes[0].archivedAt, 'number')
+  assert.equal(typeof table.get(note.id).archivedAt, 'number')
 
   await store.update(note.id, { archived: false })
   saved = store.get(note.id)
   assert.equal(saved.archivedAt, undefined)
+  assert.equal(table.get(note.id).archivedAt, undefined)
 })
 
 test('todo notes use stable item ids and keep done across reorder/insert', async () => {
-  const store = await freshStore()
+  const { store } = freshStore()
   const note = await store.add({ text: '买牛奶\n写周报\n回邮件', kind: 'todo' })
   assert.equal(note.kind, 'todo')
   assert.equal(note.items.length, 3)
@@ -130,12 +120,17 @@ test('todo notes use stable item ids and keep done across reorder/insert', async
 })
 
 test('legacy checked indexes migrate to item done state', async () => {
-  const store = await freshStore()
-  await mkdir(store.dir, { recursive: true })
-  await writeFile(join(store.dir, 'notes.json'), JSON.stringify({
-    version: 1,
-    notes: [{ id: 'n-legacy', text: '一\n二\n三', kind: 'todo', checked: [1], color: 'amber', createdAt: 5, updatedAt: 5 }],
-  }), 'utf8')
+  const { store } = freshStore({
+    'n-legacy': {
+      id: 'n-legacy',
+      text: '一\n二\n三',
+      kind: 'todo',
+      checked: [1],
+      color: 'amber',
+      createdAt: 5,
+      updatedAt: 5,
+    },
+  })
   await store.ready()
   const note = store.get('n-legacy')
   assert.deepEqual(note.items.map((item) => item.done), [false, true, false])
@@ -143,13 +138,13 @@ test('legacy checked indexes migrate to item done state', async () => {
 })
 
 test('unknown kind falls back to note', async () => {
-  const store = await freshStore()
+  const { store } = freshStore()
   const note = await store.add({ text: '普通便签', kind: 'someday' })
   assert.equal(note.kind, 'note')
 })
 
 test('checking todo items does not bump the sort time', async () => {
-  const store = await freshStore()
+  const { store } = freshStore()
   const note = await store.add({ text: '一\n二', kind: 'todo' })
   const before = store.get(note.id).updatedAt
   await new Promise((resolve) => setTimeout(resolve, 5))
@@ -161,7 +156,7 @@ test('checking todo items does not bump the sort time', async () => {
 })
 
 test('remove then restore keeps the note id, items and done state', async () => {
-  const store = await freshStore()
+  const { store } = freshStore()
   const note = await store.add({ text: '一\n二', kind: 'todo', category: '待办' })
   await store.setItemDone(note.id, note.items[0].id, true)
   const snapshot = JSON.parse(JSON.stringify(store.get(note.id)))
@@ -173,51 +168,83 @@ test('remove then restore keeps the note id, items and done state', async () => 
   assert.equal(restored.category, '待办')
 })
 
-test('clear empties the wall', async () => {
-  const store = await freshStore()
+test('clear empties the wall and the table', async () => {
+  const { store, table } = freshStore()
   await store.add({ text: 'a' })
   await store.add({ text: 'b' })
   assert.equal(await store.clear(), 2)
   assert.equal(store.snapshot().length, 0)
+  assert.equal(table.records.size, 0)
 })
 
 test('a failed mutation does not block later writes', async () => {
-  const store = await freshStore()
+  const { store } = freshStore()
   await assert.rejects(() => store.update('missing', { text: 'x' }), /没有这张便签/)
   const note = await store.add({ text: '还能继续写' })
   assert.equal(store.snapshot()[0].id, note.id)
 })
 
-test('loading tolerates a missing file', async () => {
-  const store = await freshStore()
+test('loading from an empty table gives an empty wall', async () => {
+  const { store } = freshStore()
   await store.ready()
   assert.deepEqual(store.snapshot(), [])
-})
-
-test('a corrupt file is backed up and the wall starts empty', async () => {
-  const store = await freshStore()
-  await mkdir(store.dir, { recursive: true })
-  await writeFile(join(store.dir, 'notes.json'), '{ not json', 'utf8')
-  await store.ready()
-  assert.deepEqual(store.snapshot(), [])
-  const leftovers = await readFile(join(store.dir, 'notes.json'), 'utf8').catch(() => null)
-  assert.equal(leftovers, null, 'the corrupt original was moved aside')
 })
 
 test('bad records are dropped without discarding the good ones', async () => {
-  const store = await freshStore()
-  await mkdir(store.dir, { recursive: true })
-  await writeFile(join(store.dir, 'notes.json'), JSON.stringify({
-    version: 1,
-    notes: [
-      { id: 'good', text: '留下', color: 'rose', pinned: true, createdAt: 5 },
-      { id: '', text: '坏的', createdAt: 6 },
-      null,
-    ],
-  }), 'utf8')
+  const { store } = freshStore({
+    good: { id: 'good', text: '留下', color: 'rose', pinned: true, createdAt: 5 },
+    broken: { id: '', text: '坏的', createdAt: 6 },
+    junk: null,
+  })
   await store.ready()
   const wall = store.snapshot()
   assert.equal(wall.length, 1)
   assert.equal(wall[0].id, 'good')
   assert.equal(wall[0].updatedAt, 5, 'updatedAt falls back to createdAt')
+})
+
+test('a mutation rewrites only the record it changed', async () => {
+  const { store, table } = freshStore()
+  const first = await store.add({ text: '一' })
+  const second = await store.add({ text: '二' })
+  table.writes.length = 0
+
+  await store.setItemDone(second.id, 'none', true).catch(() => {}) // 不是待办，会失败
+  await store.update(first.id, { text: '一一' })
+
+  assert.deepEqual(table.writes, [first.id], 'only the edited note is written back')
+  assert.equal(table.writes.includes(second.id), false)
+})
+
+test('exceeding MAX_NOTES archives the oldest note instead of deleting it', async () => {
+  const initial = {}
+  for (let index = 0; index <= MAX_NOTES; index += 1) {
+    initial[`n-${index}`] = {
+      id: `n-${index}`,
+      text: `便签 ${index}`,
+      color: 'amber',
+      category: '',
+      kind: 'note',
+      pinned: false,
+      createdAt: index,
+      updatedAt: index,
+    }
+  }
+  const { store } = freshStore(initial)
+  await store.ready()
+
+  assert.equal(store.snapshot().length, MAX_NOTES + 1, 'nothing was deleted')
+  const active = store.snapshot().filter((note) => note.archivedAt === undefined)
+  assert.equal(active.length, MAX_NOTES)
+  assert.equal(typeof store.get('n-0').archivedAt, 'number', 'the oldest note was archived')
+  assert.equal(store.get(`n-${MAX_NOTES}`).archivedAt, undefined, 'the newest note stays on the wall')
+})
+
+test('coerceRecord normalises legacy shapes', () => {
+  const record = coerceRecord({ id: 'n-1', text: ' a ', color: 'green', kind: 'todo', createdAt: 1 })
+  assert.equal(record.color, 'mint')
+  assert.equal(record.text, 'a')
+  assert.equal(record.updatedAt, 1)
+  assert.equal(record.items.length, 1)
+  assert.equal(coerceRecord({ id: '', text: 'x', createdAt: 1 }), undefined)
 })

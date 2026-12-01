@@ -1,20 +1,15 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { Readable } from 'node:stream'
-import { afterEach, test } from 'node:test'
+import { test } from 'node:test'
 
 import { NotesStore } from '../lib/store.js'
+import { memoryTable } from './helpers/memory-table.mjs'
 import { registerRoutes } from '../lib/routes.js'
 
-const dirs = []
 const BASE = '/dsh-sticky-wall/api'
 
 async function harness() {
-  const dir = await mkdtemp(join(tmpdir(), 'dsh-sticky-wall-routes-'))
-  dirs.push(dir)
-  const store = new NotesStore({ dir })
+  const store = new NotesStore({ table: memoryTable() })
   let route = null
   const webCtx = {
     get: () => undefined,
@@ -51,9 +46,6 @@ function request(route, { method = 'GET', path = `${BASE}/notes`, body, origin, 
   return route.handler(req, res).then(() => res)
 }
 
-afterEach(async () => {
-  while (dirs.length > 0) await rm(dirs.pop(), { recursive: true, force: true })
-})
 
 test('health probes the route', async () => {
   const box = await harness()

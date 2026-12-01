@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, test } from 'node:test'
+import { test } from 'node:test'
 
 import { NotesStore } from '../lib/store.js'
+import { memoryTable } from './helpers/memory-table.mjs'
 import { registerTools } from '../lib/tools.js'
 
-const dirs = []
 let harness = null
 
 async function build() {
-  const dir = await mkdtemp(join(tmpdir(), 'dsh-sticky-wall-tools-'))
-  dirs.push(dir)
-  const store = new NotesStore({ dir })
+  const store = new NotesStore({ table: memoryTable() })
   const defs = new Map()
   const ctx = {
     tools: {
@@ -28,9 +23,6 @@ async function build() {
   return harness
 }
 
-afterEach(async () => {
-  while (dirs.length > 0) await rm(dirs.pop(), { recursive: true, force: true })
-})
 
 test('registers three tools with closed schemas', async () => {
   const box = await build()

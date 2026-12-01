@@ -1,6 +1,6 @@
 {
   "name": "dsh-sticky-wall",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "便签墙：一面可以随手贴、分类、归档、变成待办，并让 agent 直接读写的便签墙。",
   "type": "module",
   "license": "MIT",
@@ -51,12 +51,18 @@
     "README.en.md"
   ],
   "scripts": {
-    "check": "node --check index.js && node --check client.js && node --check lib/store.js && node --check lib/routes.js && node --check lib/tools.js",
-    "test": "node --test tests/store.test.mjs tests/routes.test.mjs tests/tools.test.mjs",
+    "check": "node --check index.js && node --check client.js && node --check lib/domain.js && node --check lib/migrate.js && node --check lib/store.js && node --check lib/routes.js && node --check lib/tools.js",
+    "test": "node --test tests/store.test.mjs tests/migrate.test.mjs tests/routes.test.mjs tests/tools.test.mjs",
     "prepublishOnly": "npm run check && npm test"
   },
   "publishConfig": {
     "access": "public"
+  },
+  "dependencies": {
+    "zod": "^4.6.6"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-storage-domain": ">=0.2.0-rc.2"
   },
   "dsh": {
     "bundle": {
