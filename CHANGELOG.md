@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0 — 2026-12-01
+
+**存储升级：改用 DSH 官方存储域，不再自己维护单一 JSON 文件。**
+
+- 数据从 `~/.dsh/sticky-wall/notes.json` 迁到 `~/.dsh/storages/sticky_wall/notes/<id>.json`，
+  走 `ctx.storageDomain`（JSON 后端，`layout: 'per-record'`）。
+- 改动只写变化的那一条便签：不再每次勾选待办都重写整面墙。
+- 原子写、记录 schema 校验、版本兼容、损坏兜底交给宿主（temp → fsync → rename）。
+- 新增 `lib/domain.js`（zod 记录 schema + `defineDomain`）与 `lib/migrate.js`（旧 JSON 一次性迁移）。
+- **超限行为变更**：墙上便签超过 500 张时，最老的未置顶便签改为**自动归档**而不是删除，
+  数据不再无声丢失；归档仍可在归档视图取回。
+- 首次启动自动迁移旧数据，旧文件改名为 `notes.json.migrated` 留作备份。
+- 依赖：新增 `zod`；`@deepseek-ai/dsh-storage-domain` 为 peer（由宿主提供，要求 DSH ≥ 0.2.0-rc.2）。
+- 测试改用内存表替身（`tests/helpers/memory-table.mjs`），不再依赖临时目录；
+  新增「只重写被改的那条」「超限归档不删除」「旧 JSON 导入」等断言。
+
 ## 1.1.1 — 2026-11-07
 
 - 市场与 README 的配图换成 4 张真实 DSH 界面截图（总览 / 输入与待办 / 搜索 / 分类筛选），不再用设计稿。

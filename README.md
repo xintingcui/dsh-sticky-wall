@@ -29,7 +29,7 @@ DSH（DeepSeek Harness）会话界面插件：**左侧边栏常驻一面便签�
 - **归档**：手动把暂时不看的便签收进归档，随时取出或删除。
 - **删除撤销**：撕掉后有 6 秒撤销，恢复时保留 id、勾选与归档状态。
 - **agent 工具**：在对话里说「记到便签墙」「便签墙上有什么」，模型可以读写。
-- **本地优先**：没有网络请求、没有账号；数据是一个本机 JSON 文件。
+- **本地优先**：没有网络请求、没有账号；数据落在 DSH 存储域，一条便签一个 JSON 文档。
 - 界面语言跟随宿主（中文 / English），亮暗主题跟随宿主。
 
 ## 安装
@@ -55,11 +55,15 @@ dsh plugin --profile <你的 profile> add https://github.com/bingomu/dsh-sticky-
 
 ## 数据与隐私
 
-- 数据位置：`~/.dsh/sticky-wall/notes.json`（`DSH_HOME` 优先）。
+- 数据位置：`~/.dsh/storages/sticky_wall/notes/<id>.json`（`DSH_HOME` 优先）。
+  每条便签一个文档，改一张只重写那一张。
+- 存储走 DSH 官方存储栈（`ctx.storageDomain`，JSON 后端 `per-record` 布局）：
+  原子写（temp → fsync → rename）、记录 schema 校验、版本兼容都由宿主负责。
 - 全部本地读写；插件不发起任何网络请求，不上传便签内容。
-- 旧版本目录 `~/.dsh/notes` 会在首次启动时自动复制到新目录一次，旧文件保留作备份。
-- 文件损坏时会先备份成 `notes.json.corrupt-<时间戳>`，再从空墙开始。
-- 备份/迁移：直接复制这个 JSON 文件即可。
+- 墙上便签上限 500 张；超出的最老的未置顶便签会**自动归档**，不会删除，可在归档视图取回。
+- 备份/迁移：复制整个 `~/.dsh/storages/sticky_wall/` 目录即可。
+- 从 1.1.x 升级：首次启动会自动把旧的 `~/.dsh/sticky-wall/notes.json`（以及更早的
+  `~/.dsh/notes/notes.json`）导入新存储，旧文件改名为 `notes.json.migrated` 保留作备份。
 
 ## agent 工具
 
@@ -75,7 +79,7 @@ dsh plugin --profile <你的 profile> add https://github.com/bingomu/dsh-sticky-
 dsh plugin --profile <你的 profile> remove dsh-sticky-wall
 ```
 
-卸载不会删除 `~/.dsh/sticky-wall/notes.json`。想彻底清空，删除该文件即可。
+卸载不会删除 `~/.dsh/storages/sticky_wall/`。想彻底清空，删除该目录即可。
 
 ## 开发
 

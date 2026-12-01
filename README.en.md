@@ -33,7 +33,7 @@ read and write the wall through tools.
 - **Archive**: put notes away manually and restore or delete them from the Archive view.
 - **Undo delete**: 6 seconds to undo; the note comes back with its id, checkmarks and archive state.
 - **Agent tools**: ask “put this on my sticky wall” or “what’s on the wall?” and the model can do it.
-- **Local-first**: no network requests, no account; one JSON file on this machine.
+- **Local-first**: no network requests, no account; notes live in the DSH storage domain, one JSON document per note.
 - UI language follows the host (English / Chinese); light and dark follow the host theme.
 
 ## Install
@@ -62,11 +62,18 @@ To upgrade, reinstall with the tarball URL of the new tag. To uninstall, see bel
 
 ## Data and privacy
 
-- Data lives in `~/.dsh/sticky-wall/notes.json` (`DSH_HOME` wins when set).
+- Data lives in `~/.dsh/storages/sticky_wall/notes/<id>.json` (`DSH_HOME` wins when set).
+  One document per note, so editing a note rewrites only that note.
+- Storage uses the official DSH storage stack (`ctx.storageDomain`, JSON backend, `per-record`
+  layout): atomic writes (temp → fsync → rename), per-record schema validation and version
+  compatibility are owned by the host.
 - Everything is local; the plugin makes no network requests and never uploads note content.
-- The old `~/.dsh/notes` directory is copied once on first start; the old file is kept as a backup.
-- A corrupt file is backed up as `notes.json.corrupt-<timestamp>` before starting empty.
-- To back up or migrate, copy that JSON file.
+- The wall holds up to 500 notes; on overflow the oldest unpinned notes are **archived** instead of
+  deleted, and can be restored from the Archive view.
+- To back up or migrate, copy the whole `~/.dsh/storages/sticky_wall/` directory.
+- Upgrading from 1.1.x: the old `~/.dsh/sticky-wall/notes.json` (and the even older
+  `~/.dsh/notes/notes.json`) is imported on first start; the old file is renamed to
+  `notes.json.migrated` and kept as a backup.
 
 ## Agent tools
 
@@ -82,7 +89,7 @@ To upgrade, reinstall with the tarball URL of the new tag. To uninstall, see bel
 dsh plugin --profile <your-profile> remove dsh-sticky-wall
 ```
 
-Uninstalling does not delete `~/.dsh/sticky-wall/notes.json`; delete that file to start over.
+Uninstalling does not delete `~/.dsh/storages/sticky_wall/`; delete that directory to start over.
 
 ## Development
 
