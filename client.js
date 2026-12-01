@@ -23,6 +23,8 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'dsh-sticky-wall';
     const API = '/dsh-sticky-wall/api/notes';
     const COLORS = ['amber', 'peach', 'rose', 'coral', 'sky', 'mint', 'lime', 'violet', 'plain'];
+    /** 同时悬浮的便签上限（宿主侧是权威校验，这里只用于文案）。 */
+    const MAX_FLOAT = 10;
 
     const zh = {
       panel: '便签墙',
@@ -92,6 +94,22 @@ window.__ModuleLoader__.load({
       removeFailed: '没撕掉：{message}',
       noteRemoved: '已撕掉一张便签',
       undo: '撤销',
+      float: '浮出',
+      unfloat: '收回',
+      floatOn: '在桌面上浮出',
+      floatOff: '收回悬浮',
+      floatSummary: '悬浮 {n}/{max}',
+      floatLimit: '最多同时悬浮 {max} 张，先收回一张',
+      floatExpand: '展开悬浮便签',
+      floatCollapse: '收起悬浮便签',
+      floatClose: '收回这张便签',
+      floatEmpty: '没有悬浮的便签',
+      floatSettings: '悬浮设置',
+      floatMode: '显示方式',
+      floatModeOverlay: '窗口内浮层',
+      floatModeWindow: '系统级窗口',
+      floatAutoShow: '加载后自动显示',
+      floatFailed: '没浮出来：{message}',
     };
 
     const en = {
@@ -162,6 +180,22 @@ window.__ModuleLoader__.load({
       removeFailed: 'Not torn off: {message}',
       noteRemoved: 'Note torn off',
       undo: 'Undo',
+      float: 'Float',
+      unfloat: 'Unfloat',
+      floatOn: 'Float on screen',
+      floatOff: 'Stop floating',
+      floatSummary: 'Floating {n}/{max}',
+      floatLimit: 'Up to {max} floating notes; unfloat one first',
+      floatExpand: 'Expand floating note',
+      floatCollapse: 'Collapse floating note',
+      floatClose: 'Unfloat this note',
+      floatEmpty: 'No floating notes',
+      floatSettings: 'Floating settings',
+      floatMode: 'Show as',
+      floatModeOverlay: 'In-app layer',
+      floatModeWindow: 'Desktop window',
+      floatAutoShow: 'Show after load',
+      floatFailed: 'Could not float: {message}',
     };
 
     const STYLE = [
@@ -364,6 +398,57 @@ window.__ModuleLoader__.load({
       '.dsh-sticky-wall-category{width:96px}.dsh-sticky-wall-hint{display:none}',
       '.dsh-sticky-wall-inner{padding:16px 14px 48px}}',
       '@media (prefers-reduced-motion:reduce){.dsh-sticky-wall-dot{animation:none}.dsh-sticky-wall-swatch:hover{transform:none}}',
+
+      /* ---------------- 悬浮层：frame 级浮层里的独立小卡片 ---------------- */
+      '.dsh-float-layer{position:fixed;inset:0;z-index:40;pointer-events:none}',
+      '.dsh-float-card{--paper:#FDE8A9;--ink:#3F3520;--soft:#8A7434;position:fixed;display:flex;flex-direction:column;',
+      'box-sizing:border-box;border-radius:13px;background:var(--paper);color:var(--ink);overflow:hidden;',
+      'box-shadow:0 10px 28px rgba(20,16,8,.16),0 2px 6px rgba(20,16,8,.07);pointer-events:auto}',
+      '.dsh-float-card.is-focused{box-shadow:0 16px 40px rgba(20,16,8,.24),0 3px 8px rgba(20,16,8,.09)}',
+      '.dsh-float-card[data-tint="peach"]{--paper:#FBD7B2;--ink:#402F1D;--soft:#91703F}',
+      '.dsh-float-card[data-tint="rose"]{--paper:#F8C9D1;--ink:#40252B;--soft:#9A5C68}',
+      '.dsh-float-card[data-tint="coral"]{--paper:#F6C0B8;--ink:#402420;--soft:#9C5A50}',
+      '.dsh-float-card[data-tint="sky"]{--paper:#BBD9F6;--ink:#1F3245;--soft:#4F7195}',
+      '.dsh-float-card[data-tint="mint"]{--paper:#C1E8E3;--ink:#1E3A36;--soft:#3F7A73}',
+      '.dsh-float-card[data-tint="lime"]{--paper:#DDEAB0;--ink:#30381C;--soft:#6E7A3E}',
+      '.dsh-float-card[data-tint="violet"]{--paper:#DAD2F7;--ink:#2D2645;--soft:#6A5C9B}',
+      '.dsh-float-card[data-tint="plain"]{--paper:#F0E1BF;--ink:#3A3020;--soft:#7E6C4A}',
+      '.dsh-float-head{display:flex;align-items:center;gap:2px;padding:6px 6px 5px 11px;flex:none;',
+      'border-bottom:1px solid rgba(63,53,32,.1);cursor:grab;user-select:none;touch-action:none}',
+      '.dsh-float-head:active{cursor:grabbing}',
+      '.dsh-float-title{flex:1 1 auto;min-width:0;font-size:9.5px;font-weight:700;letter-spacing:.12em;',
+      'text-transform:uppercase;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.dsh-float-btn{appearance:none;flex:none;width:19px;height:19px;padding:0;border:0;border-radius:5px;',
+      'background:transparent;color:var(--soft);font:inherit;font-size:13px;line-height:1;cursor:pointer;',
+      'display:inline-flex;align-items:center;justify-content:center}',
+      '.dsh-float-btn:hover{background:rgba(63,53,32,.1);color:var(--ink)}',
+      '.dsh-float-body{flex:1 1 auto;min-height:0;overflow:auto;padding:9px 12px 4px;font-size:13.5px;',
+      'font-weight:500;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}',
+      '.dsh-float-todos{display:flex;flex-direction:column;gap:5px}',
+      '.dsh-float-todo{display:flex;align-items:flex-start;gap:7px}',
+      '.dsh-float-check{appearance:none;flex:none;width:14px;height:14px;margin:2px 0 0;padding:0;border-radius:4px;',
+      'border:1.4px solid rgba(63,53,32,.42);background:transparent;color:var(--paper);cursor:pointer;',
+      'display:inline-flex;align-items:center;justify-content:center}',
+      '.dsh-float-check[aria-checked="true"]{border-color:var(--ink);background:var(--ink)}',
+      '.dsh-float-todo-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}',
+      '.dsh-float-todo-text.is-done{opacity:.48;text-decoration:line-through}',
+      '.dsh-float-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;',
+      'padding:2px 12px 8px;font-size:9.5px;letter-spacing:.02em;color:var(--soft);opacity:.9}',
+      '.dsh-float-resize{position:absolute;right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize;',
+      'touch-action:none;background:linear-gradient(135deg,transparent 48%,rgba(63,53,32,.26) 48%)}',
+      '.dsh-sticky-wall-floatbtn.is-full{opacity:.55}',
+
+      /* 悬浮设置条 */
+      '.dsh-sticky-wall-settings{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:0 2px 16px;padding:9px 14px;',
+      'border-radius:12px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);font-size:12px}',
+      '.dsh-sticky-wall-settings-label{color:var(--dsw-alias-label-secondary)}',
+      '.dsh-sticky-wall-seg{display:inline-flex;border-radius:8px;border:1px solid var(--dsw-alias-border-l1);overflow:hidden}',
+      '.dsh-sticky-wall-seg button{appearance:none;border:0;background:transparent;color:var(--dsw-alias-label-secondary);',
+      'padding:4px 11px;font:inherit;font-size:12px;line-height:18px;cursor:pointer}',
+      '.dsh-sticky-wall-seg button.is-on{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-weight:600}',
+      '.dsh-sticky-wall-seg button:disabled{opacity:.55;cursor:default}',
+      '.dsh-sticky-wall-check{display:inline-flex;align-items:center;gap:6px;color:var(--dsw-alias-label-secondary);cursor:pointer}',
+      '.dsh-sticky-wall-check input{width:13px;height:13px;margin:0;accent-color:var(--dsw-alias-brand-primary)}',
     ].join('');
 
     /* ---------------------------------------------------------------- 工具 */
@@ -423,7 +508,9 @@ window.__ModuleLoader__.load({
         const body = await response.json().catch(() => null);
         if (body !== null && typeof body === 'object' && body.ok === true && body.value !== null && typeof body.value === 'object') return body.value;
         if (body !== null && typeof body === 'object' && body.ok === false && typeof body.error?.message === 'string') {
-          throw new Error(body.error.message);
+          const failure = new Error(body.error.message);
+          if (typeof body.error.code === 'string') failure.code = body.error.code;
+          throw failure;
         }
         throw new Error(`HTTP ${response.status}`);
       });
@@ -439,7 +526,9 @@ window.__ModuleLoader__.load({
         const body = await response.json().catch(() => null);
         if (body !== null && typeof body === 'object' && body.ok === true && body.value !== null && typeof body.value === 'object') return body.value;
         if (body !== null && typeof body === 'object' && body.ok === false && typeof body.error?.message === 'string') {
-          throw new Error(body.error.message);
+          const failure = new Error(body.error.message);
+          if (typeof body.error.code === 'string') failure.code = body.error.code;
+          throw failure;
         }
         throw new Error(`HTTP ${response.status}`);
       });
@@ -481,6 +570,42 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M2.9 4.3h10.2' }),
         h('path', { d: 'M6.3 4.3V2.9h3.4v1.4' }),
         h('path', { d: 'M4.4 4.3l.6 8.2c0 .5.4.9.9.9h3.2c.5 0 .9-.4.9-.9l.6-8.2' }),
+      );
+    }
+
+    function FloatIcon() {
+      return h('svg', {
+        width: 13,
+        height: 13,
+        viewBox: '0 0 16 16',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.4,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true,
+        style: { display: 'block', flex: 'none' },
+      },
+        h('rect', { x: 1.8, y: 1.8, width: 12.4, height: 12.4, rx: 2 }),
+        h('rect', { x: 7.6, y: 7.6, width: 4.8, height: 4.4, rx: 1, fill: 'currentColor', stroke: 'none' }),
+      );
+    }
+
+    function GearIcon() {
+      return h('svg', {
+        width: 13,
+        height: 13,
+        viewBox: '0 0 16 16',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.3,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true,
+        style: { display: 'block', flex: 'none' },
+      },
+        h('circle', { cx: 8, cy: 8, r: 2.2 }),
+        h('path', { d: 'M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.7 3.7l1.1 1.1M11.2 11.2l1.1 1.1M12.3 3.7l-1.1 1.1M4.8 11.2l-1.1 1.1' }),
       );
     }
 
@@ -638,9 +763,22 @@ window.__ModuleLoader__.load({
         onClick: () => props.onRemove(note),
       }, TrashIcon());
 
+      const floatAction = props.archiveView || typeof props.onFloat !== 'function'
+        ? null
+        : h('button', {
+            type: 'button',
+            className: `dsh-note-btn${props.isFloating ? ' is-on' : ''}`,
+            title: props.isFloating ? t('floatOff') : t('floatOn'),
+            'aria-label': props.isFloating ? t('floatOff') : t('floatOn'),
+            'aria-pressed': props.isFloating === true,
+            disabled: disabled || saving,
+            onClick: () => props.onFloat(note),
+          }, FloatIcon());
+
       const actionButtons = props.archiveView
         ? [archiveAction, removeAction]
         : [pinAction, colorAction, archiveAction, removeAction];
+      if (floatAction !== null) actionButtons.unshift(floatAction);
 
       const items = note.kind === 'todo'
         ? (Array.isArray(note.items) && note.items.length > 0
@@ -770,6 +908,334 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /* ---------------------------------------------------------------- 悬浮层 */
+
+    /** 把数值夹在区间里。 */
+    function clampNumber(value, min, max) {
+      return Math.min(Math.max(value, min), max);
+    }
+
+    /** 一张便签的时间文案（悬浮卡用，和墙上卡片同一套说法）。 */
+    function timeLabel(epoch, t, locale) {
+      const time = timeAgo(epoch, locale);
+      return time.kind === 'now' ? t('justNow')
+        : time.kind === 'minutes' ? t('minutesAgo', { n: time.n })
+        : time.kind === 'hours' ? t('hoursAgo', { n: time.n })
+        : time.kind === 'yesterday' ? t('yesterday')
+        : time.text;
+    }
+
+    /** 浮出集合的唯一真相在宿主（layouts 表）；这里只是乐观更新的镜像。 */
+    const floatStore = (() => {
+      let state = {};
+      /** 显示方式等设置，跟着同一次 emit 一起刷新。 */
+      let settings = { windowMode: 'overlay', autoShow: true };
+      const listeners = new Set();
+      const emit = () => {
+        for (const fn of [...listeners]) fn(state);
+      };
+      const take = (value) => {
+        if (value === null || typeof value !== 'object' || Array.isArray(value)) return;
+        state = value;
+        emit();
+      };
+      const adopt = (value) => take(value === null || value === undefined ? undefined : value.floating);
+      return {
+        get: () => state,
+        subscribe(fn) {
+          listeners.add(fn);
+          return () => { listeners.delete(fn); };
+        },
+        /** 宿主返回整面墙时顺带把悬浮布局与设置接过来。 */
+        applyHost(floating, nextSettings) {
+          if (nextSettings !== null && typeof nextSettings === 'object') settings = nextSettings;
+          take(floating);
+        },
+        /** 当前显示方式：`overlay` 用窗口内浮层，`window` 交给系统级窗口。 */
+        settings: () => settings,
+        count: () => Object.keys(state).length,
+        has: (id) => state[id] !== undefined,
+        /** @returns {Promise<boolean>} 达到上限时为 false。 */
+        async add(id) {
+          try {
+            adopt(await writeWall({ op: 'float', id }));
+            return true;
+          } catch (error) {
+            if (error !== null && error !== undefined && error.code === 'conflict') return false;
+            throw error;
+          }
+        },
+        remove(id) {
+          if (state[id] === undefined) return;
+          const next = { ...state };
+          delete next[id];
+          state = next;
+          emit();
+          void writeWall({ op: 'unfloat', id }).then(adopt).catch(() => {});
+        },
+        patch(id, patch) {
+          if (state[id] === undefined) return;
+          state = { ...state, [id]: { ...state[id], ...patch } };
+          emit();
+          void writeWall({ op: 'layout', id, layout: patch }).then(adopt).catch(() => {});
+        },
+        bringToFront(id) {
+          const current = state[id];
+          if (current === undefined) return;
+          const top = Math.max(0, ...Object.values(state).map((layout) => layout.z ?? 0));
+          if ((current.z ?? 0) === top) return;
+          state = { ...state, [id]: { ...current, z: top + 1 } };
+          emit();
+          void writeWall({ op: 'layout', id, layout: { z: top + 1 } }).catch(() => {});
+        },
+      };
+    })();
+
+    /** 订阅悬浮布局。 */
+    function useFloatState() {
+      const [state, setState] = React.useState(() => floatStore.get());
+      React.useEffect(() => floatStore.subscribe(setState), []);
+      return state;
+    }
+
+    /** 一张悬浮便签：标题条可拖、右下角可缩放、可折叠、可收回。 */
+    function FloatCard(props) {
+      const { note, layout, t, locale, disabled, focused } = props;
+      const drag = React.useRef(null);
+      const pending = React.useRef(null);
+      const [preview, setPreview] = React.useState(null);
+
+      const box = preview !== null ? { ...layout, ...preview } : layout;
+      const collapsed = layout.collapsed === true;
+      const height = collapsed ? 33 : box.h;
+
+      const begin = (kind) => (event) => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        props.onRaise();
+        drag.current = {
+          kind,
+          px: event.clientX,
+          py: event.clientY,
+          x: box.x,
+          y: box.y,
+          w: box.w,
+          h: box.h,
+        };
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // 老浏览器没有 pointer capture：拖拽仍随事件继续。
+        }
+      };
+
+      const move = (event) => {
+        const state = drag.current;
+        if (state === null) return;
+        const dx = event.clientX - state.px;
+        const dy = event.clientY - state.py;
+        let next;
+        if (state.kind === 'move') {
+          next = {
+            x: clampNumber(state.x + dx, -8, Math.max(-8, window.innerWidth - 60)),
+            y: clampNumber(state.y + dy, 0, Math.max(0, window.innerHeight - 33)),
+          };
+        } else {
+          next = {
+            w: clampNumber(state.w + dx, 190, Math.max(190, window.innerWidth - 40)),
+            h: clampNumber(state.h + dy, 110, Math.max(110, window.innerHeight - 40)),
+          };
+        }
+        pending.current = next;
+        setPreview(next);
+      };
+
+      const end = () => {
+        const next = pending.current;
+        pending.current = null;
+        drag.current = null;
+        setPreview(null);
+        if (next !== null) props.onChangeLayout(next);
+      };
+
+      const items = note.kind === 'todo' && Array.isArray(note.items) ? note.items : [];
+      const doneCount = items.reduce((total, item) => total + (item.done === true ? 1 : 0), 0);
+
+      return h('article', {
+        className: `dsh-float-card${focused ? ' is-focused' : ''}`,
+        'data-tint': note.color,
+        'data-note-id': note.id,
+        style: {
+          left: `${box.x}px`,
+          top: `${box.y}px`,
+          width: `${box.w}px`,
+          height: `${height}px`,
+          zIndex: box.z,
+        },
+      },
+        h('div', {
+          className: 'dsh-float-head',
+          onPointerDown: begin('move'),
+          onPointerMove: move,
+          onPointerUp: end,
+          onPointerCancel: end,
+        },
+          h('span', { className: 'dsh-float-title' },
+            note.category !== '' ? note.category : (note.kind === 'todo' ? t('todo') : t('title'))),
+          h('button', {
+            type: 'button',
+            className: 'dsh-float-btn',
+            title: collapsed ? t('floatExpand') : t('floatCollapse'),
+            'aria-label': collapsed ? t('floatExpand') : t('floatCollapse'),
+            'aria-expanded': collapsed ? 'false' : 'true',
+            onPointerDown: (event) => event.stopPropagation(),
+            onClick: () => props.onChangeLayout({ collapsed: !collapsed }),
+          }, collapsed ? '+' : '−'),
+          h('button', {
+            type: 'button',
+            className: 'dsh-float-btn',
+            title: t('floatClose'),
+            'aria-label': t('floatClose'),
+            onPointerDown: (event) => event.stopPropagation(),
+            onClick: props.onClose,
+          }, '×'),
+        ),
+        collapsed
+          ? null
+          : h('div', { className: 'dsh-float-body' },
+              note.kind === 'todo'
+                ? h('div', { className: 'dsh-float-todos' },
+                    items.length === 0
+                      ? h('span', null, note.text)
+                      : items.map((item) => h('div', { className: 'dsh-float-todo', key: item.id },
+                          h('button', {
+                            type: 'button',
+                            role: 'checkbox',
+                            className: 'dsh-float-check',
+                            'aria-checked': item.done === true ? 'true' : 'false',
+                            'aria-label': item.text,
+                            disabled,
+                            onPointerDown: (event) => event.stopPropagation(),
+                            onClick: (event) => {
+                              event.stopPropagation();
+                              props.onToggleCheck(note, item);
+                            },
+                          }, item.done === true ? CheckIcon() : null),
+                          h('span', { className: `dsh-float-todo-text${item.done === true ? ' is-done' : ''}` }, item.text),
+                        )),
+                  )
+                : note.text,
+            ),
+        collapsed
+          ? null
+          : h('div', { className: 'dsh-float-foot' },
+              h('span', null, timeLabel(note.updatedAt ?? note.createdAt, t, locale)),
+              note.kind === 'todo'
+                ? h('span', null, t('progress', { done: doneCount, total: items.length }))
+                : null,
+            ),
+        collapsed
+          ? null
+          : h('div', {
+              className: 'dsh-float-resize',
+              onPointerDown: begin('size'),
+              onPointerMove: move,
+              onPointerUp: end,
+              onPointerCancel: end,
+            }),
+      );
+    }
+
+    /** 悬浮层：注册在宿主 `shell.overlay` 里的 frame 级浮层，自己拉墙上的数据。 */
+    function FloatLayer(props) {
+      const locale = typeof props.notesLocale === 'function' ? props.notesLocale() : 'zh';
+      const t = makeT(props.notesT, locale);
+      const layouts = useFloatState();
+      const [notes, setNotes] = React.useState([]);
+      const [problem, setProblem] = React.useState('');
+      const [busy, setBusy] = React.useState(false);
+      const alive = React.useRef(true);
+
+      React.useEffect(() => {
+        alive.current = true;
+        return () => { alive.current = false; };
+      }, []);
+
+      const load = React.useCallback(async () => {
+        try {
+          const value = await readWall();
+          if (!alive.current) return;
+          setNotes(Array.isArray(value?.notes) ? value.notes : []);
+          floatStore.applyHost(value?.floating, value?.settings);
+          setProblem('');
+        } catch (error) {
+          if (!alive.current) return;
+          setProblem(error instanceof Error ? error.message : String(error));
+        }
+      }, []);
+
+      React.useEffect(() => { void load(); }, [load]);
+
+      // 另一个窗口改了墙：回到这个窗口时重拉。
+      React.useEffect(() => {
+        const refresh = () => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          void load();
+        };
+        if (typeof window !== 'undefined') window.addEventListener('focus', refresh);
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', refresh);
+        return () => {
+          if (typeof window !== 'undefined') window.removeEventListener('focus', refresh);
+          if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', refresh);
+        };
+      }, [load]);
+
+      // 便签被撕掉后悬浮记录由宿主清掉，客户端不需要自己 prune。
+
+      const toggleCheck = async (note, item) => {
+        setBusy(true);
+        try {
+          const value = await writeWall({ op: 'check', id: note.id, itemId: item.id, done: item.done !== true });
+          if (!alive.current) return;
+          setNotes(Array.isArray(value?.notes) ? value.notes : []);
+          setProblem('');
+        } catch (error) {
+          if (alive.current) setProblem(error instanceof Error ? error.message : String(error));
+        } finally {
+          if (alive.current) setBusy(false);
+        }
+      };
+
+      const entries = Object.entries(layouts)
+        .map(([id, layout]) => ({ id, layout, note: notes.find((item) => item.id === id) }))
+        .filter((entry) => entry.note !== undefined && entry.note.archivedAt === undefined);
+
+      // 系统级窗口模式下由 Electron helper 负责显示；浮层必须让位，
+      // 否则同一张便签会同时出现在浮层和桌面窗口里（两份）。
+      if (floatStore.settings().windowMode === 'window') return null;
+      if (entries.length === 0) return null;
+      const top = Math.max(0, ...Object.values(layouts).map((layout) => layout.z ?? 0));
+
+      return h('div', { className: 'dsh-float-layer', 'data-dsh-sticky-wall': 'float' },
+        h('style', { key: 'dsh-sticky-wall-float-style' }, STYLE),
+        problem !== '' ? h('div', { className: 'dsh-float-problem', role: 'status' }, problem) : null,
+        entries.map(({ id, layout, note }) => h(FloatCard, {
+          key: id,
+          note,
+          layout,
+          t,
+          locale,
+          disabled: busy,
+          focused: (layout.z ?? 0) === top,
+          onClose: () => floatStore.remove(id),
+          onRaise: () => floatStore.bringToFront(id),
+          onChangeLayout: (patch) => floatStore.patch(id, patch),
+          onToggleCheck: toggleCheck,
+        })),
+      );
+    }
+
     /* ---------------------------------------------------------------- 页面 */
 
     function NotesPage(props) {
@@ -777,6 +1243,8 @@ window.__ModuleLoader__.load({
       const t = makeT(props.notesT, locale);
       const [status, setStatus] = React.useState('loading');
       const [notes, setNotes] = React.useState([]);
+      const [floatSettings, setFloatSettings] = React.useState(null);
+      const [showSettings, setShowSettings] = React.useState(false);
       const [problem, setProblem] = React.useState('');
       const [notice, setNotice] = React.useState('');
       const [draft, setDraft] = React.useState('');
@@ -803,6 +1271,10 @@ window.__ModuleLoader__.load({
       const applyWall = React.useCallback((value) => {
         if (!alive.current) return;
         setNotes(Array.isArray(value?.notes) ? value.notes : []);
+        if (value !== null && value !== undefined) {
+          floatStore.applyHost(value.floating, value.settings);
+          if (value.settings !== null && typeof value.settings === 'object') setFloatSettings(value.settings);
+        }
         setStatus('ready');
         setProblem('');
       }, []);
@@ -846,6 +1318,35 @@ window.__ModuleLoader__.load({
         if (notes.some((note) => note.archivedAt === undefined && note.category === filter)) return;
         setFilter('all');
       }, [filter, notes]);
+
+      const floats = useFloatState();
+      const floatCount = Object.keys(floats).length;
+
+      /** 浮出 / 收回一张便签；达到上限时明确提示，而不是静默失败。 */
+      const toggleFloat = async (note) => {
+        if (floatStore.has(note.id)) {
+          floatStore.remove(note.id);
+          return;
+        }
+        try {
+          const added = await floatStore.add(note.id);
+          if (!added) setNotice(t('floatLimit', { max: MAX_FLOAT }));
+        } catch (error) {
+          if (alive.current) setNotice(t('floatFailed', { message: error instanceof Error ? error.message : String(error) }));
+        }
+      };
+
+      /** 悬浮设置：切换显示方式 / 是否加载后自动显示。 */
+      const changeFloatSettings = async (patch) => {
+        setBusy(true);
+        try {
+          applyWall(await writeWall({ op: 'settings', settings: patch }));
+        } catch (error) {
+          if (alive.current) setNotice(t('floatFailed', { message: error instanceof Error ? error.message : String(error) }));
+        } finally {
+          if (alive.current) setBusy(false);
+        }
+      };
 
       const mutate = async (op, failKey) => {
         setBusy(true);
@@ -1001,6 +1502,8 @@ window.__ModuleLoader__.load({
           onRemove: remove,
           onArchive: archive,
           onToggleCheck: toggleCheck,
+          onFloat: view === 'archive' ? undefined : toggleFloat,
+          isFloating: floats[note.id] !== undefined,
         })),
       );
 
@@ -1148,6 +1651,14 @@ window.__ModuleLoader__.load({
               h('p', { className: 'dsh-sticky-wall-subtitle' }, view === 'archive' ? t('archiveSubtitle') : t('subtitle')),
             ),
             h('div', { className: 'dsh-sticky-wall-topright' },
+              h('button', {
+                type: 'button',
+                className: `dsh-sticky-wall-archivebtn${showSettings ? ' is-active' : ''}`,
+                title: t('floatSettings'),
+                'aria-label': t('floatSettings'),
+                'aria-expanded': showSettings ? 'true' : 'false',
+                onClick: () => setShowSettings((value) => !value),
+              }, GearIcon()),
               h('div', { className: 'dsh-sticky-wall-search' },
                 SearchIcon(),
                 h('input', {
@@ -1161,6 +1672,17 @@ window.__ModuleLoader__.load({
               h('span', { className: 'dsh-sticky-wall-count' }, view === 'archive'
                 ? t('archiveCount', { n: archivedNotes.length })
                 : (activeNotes.length === 0 ? t('countEmpty') : t('count', { n: activeNotes.length }))),
+              floatCount > 0
+                ? h('button', {
+                    type: 'button',
+                    className: 'dsh-sticky-wall-archivebtn dsh-sticky-wall-floatbtn',
+                    title: t('floatOff'),
+                    'aria-label': t('floatOff'),
+                    onClick: () => {
+                      for (const id of Object.keys(floatStore.get())) floatStore.remove(id);
+                    },
+                  }, FloatIcon(), t('floatSummary', { n: floatCount, max: MAX_FLOAT }))
+                : null,
               (archivedNotes.length > 0 || view === 'archive')
                 ? h('button', {
                     type: 'button',
@@ -1175,6 +1697,36 @@ window.__ModuleLoader__.load({
                 : null,
             ),
           ),
+          showSettings
+            ? h('div', { className: 'dsh-sticky-wall-settings', role: 'group', 'aria-label': t('floatSettings') },
+                h('span', { className: 'dsh-sticky-wall-settings-label' }, t('floatMode')),
+                h('div', { className: 'dsh-sticky-wall-seg' },
+                  h('button', {
+                    type: 'button',
+                    className: (floatSettings === null ? 'overlay' : floatSettings.windowMode) === 'overlay' ? 'is-on' : undefined,
+                    'aria-pressed': (floatSettings === null ? 'overlay' : floatSettings.windowMode) === 'overlay' ? 'true' : 'false',
+                    disabled: busy,
+                    onClick: () => void changeFloatSettings({ windowMode: 'overlay' }),
+                  }, t('floatModeOverlay')),
+                  h('button', {
+                    type: 'button',
+                    className: floatSettings !== null && floatSettings.windowMode === 'window' ? 'is-on' : undefined,
+                    'aria-pressed': floatSettings !== null && floatSettings.windowMode === 'window' ? 'true' : 'false',
+                    disabled: busy,
+                    onClick: () => void changeFloatSettings({ windowMode: 'window' }),
+                  }, t('floatModeWindow')),
+                ),
+                h('label', { className: 'dsh-sticky-wall-check' },
+                  h('input', {
+                    type: 'checkbox',
+                    checked: floatSettings === null || floatSettings.autoShow !== false,
+                    disabled: busy,
+                    onChange: (event) => void changeFloatSettings({ autoShow: event.target.checked }),
+                  }),
+                  t('floatAutoShow'),
+                ),
+              )
+            : null,
           view === 'wall' ? composer : null,
           view === 'wall' ? chips : null,
           notice !== ''
@@ -1269,6 +1821,20 @@ window.__ModuleLoader__.load({
           }, NotesIcon));
         } catch (error) {
           console.warn('[dsh-sticky-wall] 侧边栏入口注册失败：', error);
+        }
+        try {
+          ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+            name: 'shell.overlay',
+            id: 'dsh-sticky-wall-float',
+            order: 900,
+            locale: NS,
+            inject: () => ({
+              notesT: bound,
+              notesLocale: () => localeIdOf(ctx.locale),
+            }),
+          }, FloatLayer));
+        } catch (error) {
+          console.warn('[dsh-sticky-wall] 悬浮层注册失败：', error);
         }
       },
     };

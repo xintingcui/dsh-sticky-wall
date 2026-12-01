@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>便签</title>
+<link rel="stylesheet" href="card.css">
+</head>
+<body>
+  <article class="card" id="card" data-tint="amber">
+    <div class="head" id="head">
+      <span class="title" id="title"></span>
+      <button class="btn" id="collapse" type="button" aria-label="折叠">−</button>
+      <button class="btn" id="close" type="button" aria-label="收回">×</button>
+    </div>
+    <div class="body" id="body"></div>
+    <div class="foot">
+      <span id="time"></span>
+      <span id="progress"></span>
+    </div>
+    <div class="resize" id="resize"></div>
+  </article>
+  <script src="card.js"></script>
+</body>
+</html>

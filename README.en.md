@@ -4,17 +4,20 @@ A DeepSeek Harness (DSH) UI plugin: **a sticky-note wall pinned to the left side
 idea in one line, color and categorize it, archive it, or turn it into a to-do — and let the agent
 read and write the wall through tools.
 
-[![GitHub release](https://img.shields.io/github/v/release/bingomu/dsh-sticky-wall)](https://github.com/bingomu/dsh-sticky-wall/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/bingomu/dsh-sticky-wall/blob/main/LICENSE)
+[![GitHub release](https://img.shields.io/github/v/release/xintingcui/dsh-sticky-wall)](https://github.com/xintingcui/dsh-sticky-wall/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/xintingcui/dsh-sticky-wall/blob/main/LICENSE)
 [中文](README.md)
 
-![Sticky Wall](https://raw.githubusercontent.com/bingomu/dsh-sticky-wall/main/assets/hero-en-1200x630.png)
+> A fork of [bingomu/dsh-sticky-wall](https://github.com/bingomu/dsh-sticky-wall) that adds **floating notes** —
+> notes can float as small cards inside the DSH window, or as real desktop windows.
+
+![Sticky Wall](https://raw.githubusercontent.com/xintingcui/dsh-sticky-wall/main/assets/hero-en-1200x630.png)
 
 | The wall | Composer + to-do |
 |---|---|
-| ![The wall](https://raw.githubusercontent.com/bingomu/dsh-sticky-wall/main/assets/shot-wall-overview.png) | ![Composer and to-do](https://raw.githubusercontent.com/bingomu/dsh-sticky-wall/main/assets/shot-wall-composer.png) |
+| ![The wall](https://raw.githubusercontent.com/xintingcui/dsh-sticky-wall/main/assets/shot-wall-overview.png) | ![Composer and to-do](https://raw.githubusercontent.com/xintingcui/dsh-sticky-wall/main/assets/shot-wall-composer.png) |
 | **Search** filters the whole wall | **Category chips** narrow it to one list |
-| ![Search](https://raw.githubusercontent.com/bingomu/dsh-sticky-wall/main/assets/shot-wall-search.png) | ![Category filter](https://raw.githubusercontent.com/bingomu/dsh-sticky-wall/main/assets/shot-wall-filter.png) |
+| ![Search](https://raw.githubusercontent.com/xintingcui/dsh-sticky-wall/main/assets/shot-wall-search.png) | ![Category filter](https://raw.githubusercontent.com/xintingcui/dsh-sticky-wall/main/assets/shot-wall-filter.png) |
 
 > All four are real DSH screenshots (demo data), not design mockups.
 
@@ -33,6 +36,7 @@ read and write the wall through tools.
 - **Archive**: put notes away manually and restore or delete them from the Archive view.
 - **Undo delete**: 6 seconds to undo; the note comes back with its id, checkmarks and archive state.
 - **Agent tools**: ask “put this on my sticky wall” or “what’s on the wall?” and the model can do it.
+- **Floating notes**: float a note as a small card — inside the DSH window, or as a real desktop window; up to 10.
 - **Local-first**: no network requests, no account; notes live in the DSH storage domain, one JSON document per note.
 - UI language follows the host (English / Chinese); light and dark follow the host theme.
 
@@ -41,13 +45,16 @@ read and write the wall through tools.
 Requires DSH `0.2.1-rc.2` or newer (tested on `0.2.1-rc.5`). The plugin is distributed via GitHub:
 
 ```bash
-dsh plugin --profile <your-profile> add https://github.com/bingomu/dsh-sticky-wall/releases/latest/download/dsh-sticky-wall.tgz
+dsh plugin --profile <your-profile> add github:xintingcui/dsh-sticky-wall#main
 ```
 
-You can also open DSH Settings → Plugins and install from that tarball URL. After installing,
-**restart DSH and refresh the page**; the sticky-note icon in the left rail means it worked.
+You can also open DSH Settings → Plugins and install from `github:xintingcui/dsh-sticky-wall#main`.
+After installing, **restart DSH and refresh the page**; the sticky-note icon in the left rail means it worked.
 
-To upgrade, reinstall with the tarball URL of the new tag. To uninstall, see below.
+To ship a tarball instead, publish a release on this repository first (`npm pack` output) and use
+`releases/latest/download/dsh-sticky-wall.tgz`.
+
+To upgrade, reinstall from the same address. To uninstall, see below.
 
 ## Usage
 
@@ -60,6 +67,23 @@ To upgrade, reinstall with the tarball URL of the new tag. To uninstall, see bel
 5. The search box filters text and categories; category chips narrow the wall; “Archive N” shows
    notes you put away.
 
+## Floating notes
+
+Tear a note off the wall and it floats as its own small card — it stays visible even when the wall panel is closed.
+
+- **Entry**: the leftmost action on a note card. A “Floating n/10” button appears at the top of the wall; click it to unfloat everything.
+- **Two display modes** (gear button in the wall header):
+  - **In-app layer** (default): a frame-level layer inside the DSH window, no extra process.
+  - **Desktop window**: one real frameless, always-on-top, taskbar-less window per note; visible above other apps.
+- **Mutually exclusive**: only one mode renders at a time; switching makes the other step aside, never a duplicate.
+- **Limit 10**: the 11th note is refused with a hint to unfloat one first.
+- **Editable**: click the card body to edit in place; to-do items can be checked; changes sync back to the wall.
+- **Auto show**: the “Show after load” setting restores floating notes when DSH starts.
+- **Persisted layout**: position, size and collapsed state live in the storage domain, shared by both modes.
+
+Desktop windows need an Electron runtime on the machine. The plugin reuses `~/.dsh/electron/` when present
+(dsh-pet and friends install it there), or you can point `DSH_FLOAT_ELECTRON` at one; without it only the in-app layer works.
+
 ## Data and privacy
 
 - Data lives in `~/.dsh/storages/sticky_wall/notes/<id>.json` (`DSH_HOME` wins when set).
@@ -67,6 +91,7 @@ To upgrade, reinstall with the tarball URL of the new tag. To uninstall, see bel
 - Storage uses the official DSH storage stack (`ctx.storageDomain`, JSON backend, `per-record`
   layout): atomic writes (temp → fsync → rename), per-record schema validation and version
   compatibility are owned by the host.
+- Floating layouts and settings live in the same storage domain (`layouts` / `settings` tables).
 - Everything is local; the plugin makes no network requests and never uploads note content.
 - The wall holds up to 500 notes; on overflow the oldest unpinned notes are **archived** instead of
   deleted, and can be restored from the Archive view.
@@ -93,7 +118,7 @@ Uninstalling does not delete `~/.dsh/storages/sticky_wall/`; delete that directo
 
 ## Development
 
-See [DEVELOPMENT.md](https://github.com/bingomu/dsh-sticky-wall/blob/main/DEVELOPMENT.md). Tests and syntax checks:
+See [DEVELOPMENT.md](https://github.com/xintingcui/dsh-sticky-wall/blob/main/DEVELOPMENT.md). Tests and syntax checks:
 
 ```bash
 npm test
@@ -102,4 +127,4 @@ npm run check
 
 ## License
 
-[MIT](https://github.com/bingomu/dsh-sticky-wall/blob/main/LICENSE) © 2026 Genzo
+[MIT](https://github.com/xintingcui/dsh-sticky-wall/blob/main/LICENSE) © 2026 Genzo
