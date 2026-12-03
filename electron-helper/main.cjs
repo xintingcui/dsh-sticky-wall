@@ -182,6 +182,8 @@ function reconcile(state) {
         width: Math.round(entry.layout.w),
         height: entry.layout.collapsed === true ? COLLAPSED_HEIGHT : Math.round(entry.layout.h),
       })
+      // Windows 上改窗口尺寸/位置后 alwaysOnTop 可能失效，重新压一次。
+      applyTopmost(win, entry.layout.topmost !== false)
     }
     pushData(id, entry.note, entry.layout)
   }
@@ -232,6 +234,7 @@ ipcMain.handle('float:height', (_event, { id, collapsed }) => {
     width: bounds.width,
     height: collapsed === true ? COLLAPSED_HEIGHT : Math.round(layout.h),
   })
+  applyTopmost(win, layout.topmost !== false)
   return true
 })
 
@@ -241,6 +244,9 @@ ipcMain.handle('float:resize', (_event, { id, w, h }) => {
   if (win === undefined || win.isDestroyed()) return false
   const bounds = win.getBounds()
   win.setBounds({ x: bounds.x, y: bounds.y, width: Math.max(190, Math.round(w)), height: Math.max(110, Math.round(h)) })
+  // 缩放后重新压一次置顶，避免 Windows 上 alwaysOnTop 被 setBounds 冲掉。
+  const layout = layouts.get(id)
+  if (layout !== undefined) applyTopmost(win, layout.topmost !== false)
   return true
 })
 

@@ -9,8 +9,14 @@
 <body>
   <article class="card" id="card" data-tint="amber">
     <div class="head" id="head">
+      <span class="kind" id="kind">便签</span>
       <span class="title" id="title"></span>
-      <button class="btn" id="topmost" type="button" aria-label="置顶" aria-pressed="true" title="置顶">⇧</button>
+      <button class="btn btn-create" id="create" type="button" aria-label="新增一张同类型便签" title="新增一张同类型便签">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+          <path d="M8 3v10M3 8h10"/>
+        </svg>
+      </button>
+      <button class="btn btn-pin" id="topmost" type="button" aria-label="置顶" aria-pressed="true" title="置顶"></button>
       <button class="btn" id="collapse" type="button" aria-label="折叠">−</button>
       <button class="btn" id="close" type="button" aria-label="收回">×</button>
     </div>

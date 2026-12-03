@@ -18,7 +18,7 @@ import { migrateLegacyJson } from './lib/migrate.js'
 import { NotesStore, coerceRecord } from './lib/store.js'
 import { registerRoutes } from './lib/routes.js'
 import { registerTools } from './lib/tools.js'
-import { createFloatLayouts, createFloatSettings, defaultLayout } from './lib/float-state.js'
+import { createFloatLayouts, createFloatSettings, defaultLayout, MAX_FLOAT } from './lib/float-state.js'
 import { createFloatBridge } from './lib/float-bridge.js'
 import { createFloatWindows } from './lib/float-windows.js'
 
@@ -26,9 +26,6 @@ export const name = 'dsh-sticky-wall'
 
 /** 工具注册表与存储域是硬依赖；webServer 可选（纯 CLI 环境没有）。 */
 export const inject = ['tools', 'storageDomain']
-
-/** 同时悬浮的便签上限（宿主侧是权威校验）。 */
-const MAX_FLOAT = 10
 
 /** helper 目录：跟本文件同级的 `electron-helper/`。 */
 const HELPER_DIR = join(dirname(fileURLToPath(import.meta.url)), 'electron-helper')
@@ -80,6 +77,23 @@ export function apply(ctx) {
       await layoutStore.set(id, next)
       await syncWindows()
       return true
+    },
+    /**
+     * 悬浮卡「新增」：按传入的类型建一张空白便签并立即浮出。
+     * @param {'note' | 'todo'} kind
+     * @returns {Promise<{ ok: true, note: object } | { ok: false, reason: 'full' }>}
+     */
+    async create(kind) {
+      await floatReady
+      if (layoutStore === null) return { ok: false, reason: 'full' }
+      if (layoutStore.count() >= MAX_FLOAT) return { ok: false, reason: 'full' }
+      const note = await store.add(
+        { text: '', kind: kind === 'todo' ? 'todo' : 'note' },
+        { allowEmpty: true },
+      )
+      await layoutStore.set(note.id, defaultLayout(layoutStore.count()))
+      await syncWindows()
+      return { ok: true, note }
     },
     async disable(id) {
       await floatReady

@@ -7,11 +7,13 @@
 'use strict'
 
 const card = document.getElementById('card')
+const kindEl = document.getElementById('kind')
 const titleEl = document.getElementById('title')
 const bodyEl = document.getElementById('body')
 const timeEl = document.getElementById('time')
 const progressEl = document.getElementById('progress')
 const collapseBtn = document.getElementById('collapse')
+const createBtn = document.getElementById('create')
 const topmostBtn = document.getElementById('topmost')
 const closeBtn = document.getElementById('close')
 const resizeEl = document.getElementById('resize')
@@ -33,10 +35,22 @@ function timeText(epoch) {
   return `${date.getMonth() + 1}月${date.getDate()}日`
 }
 
+/** 图钉图标：置顶实心，取消置顶空心并划一道斜线。 */
+const PIN_ON = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">'
+  + '<path d="M8 1.6a3.4 3.4 0 0 0-3.4 3.4c0 1.35.78 2.5 1.9 3.05l-.55 5.55L8 12.4l2.05 1.2-.55-5.55A3.4 3.4 0 0 0 11.4 5 3.4 3.4 0 0 0 8 1.6z"/></svg>'
+const PIN_OFF = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" '
+  + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+  + '<path d="M8 1.6a3.4 3.4 0 0 0-3.4 3.4c0 1.35.78 2.5 1.9 3.05l-.55 5.55L8 12.4l2.05 1.2-.55-5.55A3.4 3.4 0 0 0 11.4 5 3.4 3.4 0 0 0 8 1.6z"/>'
+  + '<path d="M2.2 13.8 13.8 2.2"/></svg>'
+
 function render() {
   if (current === null) return
   const { note, collapsed } = current
   card.dataset.tint = typeof note.color === 'string' && note.color !== '' ? note.color : 'amber'
+  // 类型标记：待办 / 便签。
+  const kind = note.kind === 'todo' ? 'todo' : 'note'
+  kindEl.textContent = kind === 'todo' ? '待办' : '便签'
+  kindEl.dataset.kind = kind
   card.classList.toggle('collapsed', collapsed === true)
   collapseBtn.textContent = collapsed ? '+' : '−'
   collapseBtn.setAttribute('aria-label', collapsed ? '展开' : '折叠')
@@ -44,10 +58,9 @@ function render() {
   const topmost = current.topmost !== false
   topmostBtn.setAttribute('aria-pressed', topmost ? 'true' : 'false')
   topmostBtn.title = topmost ? '取消置顶' : '置顶'
-  topmostBtn.textContent = topmost ? '⇧' : '⇩'
-  titleEl.textContent = note.category !== '' && typeof note.category === 'string'
-    ? note.category
-    : (note.kind === 'todo' ? '待办' : '便签')
+  topmostBtn.innerHTML = topmost ? PIN_ON : PIN_OFF
+  // 类型标记已经单独显示，标题只放分类，避免重复。
+  titleEl.textContent = typeof note.category === 'string' ? note.category : ''
   timeEl.textContent = timeText(note.updatedAt ?? note.createdAt)
   if (editing) return
 
@@ -83,6 +96,9 @@ function render() {
     progressEl.textContent = `${done}/${items.length}`
   } else {
     bodyEl.textContent = note.text
+    // 空白便签：给个可点的占位，不然没地方下鼠标。
+    bodyEl.classList.toggle('is-empty', note.text === '')
+    if (note.text === '') bodyEl.textContent = '点这里写点什么…'
     progressEl.textContent = ''
   }
 }
@@ -152,6 +168,12 @@ topmostBtn.addEventListener('click', () => {
   void mutate({ op: 'layout', id: current.note.id, layout: { topmost: current.topmost === false } })
 })
 
+createBtn.addEventListener('click', () => {
+  // 按这张卡自己的类型新建一张，主进程会把它也浮出来。
+  const kind = current !== null && current.note.kind === 'todo' ? 'todo' : 'note'
+  void window.floatCard.op({ op: 'create', kind }).catch(() => {})
+})
+
 // 右下角缩放：用屏幕坐标算增量，窗口自身移动不会让手感漂。
 resizeEl.addEventListener('pointerdown', (event) => {
   if (event.button !== 0 || current === null) return
@@ -181,12 +203,17 @@ resizeEl.addEventListener('pointerup', endDrag)
 resizeEl.addEventListener('pointercancel', endDrag)
 
 window.floatCard.onData((data) => {
+  const previousId = current === null ? undefined : current.note.id
   current = {
     note: data.note,
     collapsed: data.collapsed === true,
     topmost: data.topmost !== false,
   }
   render()
+  // 新建出来的空白卡直接进编辑态，省一次点击。
+  if (data.note.id !== previousId && data.note.text === '' && data.collapsed !== true) {
+    startEdit()
+  }
 })
 
 render()

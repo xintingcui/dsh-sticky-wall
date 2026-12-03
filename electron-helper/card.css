@@ -60,12 +60,32 @@ html, body {
   text-overflow: ellipsis;
 }
 
+/* 类型标记：这张卡是待办还是默认便签。 */
+.kind {
+  flex: none;
+  margin: 0 6px 0 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(63, 53, 32, .13);
+  color: var(--ink);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  line-height: 14px;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+}
+
+.kind[data-kind="todo"] {
+  background: rgba(63, 53, 32, .26);
+}
+
 .btn {
   -webkit-app-region: no-drag;
   appearance: none;
   flex: none;
-  width: 19px;
-  height: 19px;
+  width: 21px;
+  height: 21px;
   padding: 0;
   border: 0;
   border-radius: 5px;
@@ -80,11 +100,23 @@ html, body {
   justify-content: center;
 }
 
+.btn svg { display: block; width: 15px; height: 15px }
+
+/* 新增按钮：给一点底色，比纯图标更抓眼。 */
+.btn-create {
+  background: rgba(63, 53, 32, .1);
+  color: var(--soft);
+  margin-right: 2px;
+}
+
+.btn-create svg { width: 16px; height: 16px }
+
+.btn-create:hover { background: rgba(63, 53, 32, .2); color: var(--ink) }
+
 .btn:hover { background: rgba(63, 53, 32, .12); color: var(--ink) }
 
 /* 置顶按钮：按下时实心，表示固定在最上层。 */
 #topmost[aria-pressed="true"] { color: var(--ink); background: rgba(63, 53, 32, .12) }
-
 .body {
   flex: 1 1 auto;
   min-height: 0;
@@ -117,6 +149,8 @@ html, body {
   resize: none;
   outline: none;
 }
+
+.body.is-empty { color: var(--soft); opacity: .75 }
 
 .todos { display: flex; flex-direction: column; gap: 5px }
 

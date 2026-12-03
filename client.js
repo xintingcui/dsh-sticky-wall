@@ -105,6 +105,11 @@ window.__ModuleLoader__.load({
       floatClose: '收回这张便签',
       floatPin: '置顶',
       floatPinned: '取消置顶',
+      floatCreate: '新增一张同类型便签',
+      floatKindTodo: '待办',
+      floatKindDefault: '便签',
+      floatEmptyHint: '点这里写点什么…',
+      floatEditLabel: '编辑便签内容',
       floatEmpty: '没有悬浮的便签',
       floatSettings: '悬浮设置',
       floatMode: '显示方式',
@@ -193,6 +198,11 @@ window.__ModuleLoader__.load({
       floatClose: 'Unfloat this note',
       floatPin: 'Keep on top',
       floatPinned: 'Stop keeping on top',
+      floatCreate: 'New note of the same kind',
+      floatKindTodo: 'To-do',
+      floatKindDefault: 'Note',
+      floatEmptyHint: 'Click to write…',
+      floatEditLabel: 'Edit note text',
       floatEmpty: 'No floating notes',
       floatSettings: 'Floating settings',
       floatMode: 'Show as',
@@ -422,13 +432,25 @@ window.__ModuleLoader__.load({
       '.dsh-float-head:active{cursor:grabbing}',
       '.dsh-float-title{flex:1 1 auto;min-width:0;font-size:9.5px;font-weight:700;letter-spacing:.12em;',
       'text-transform:uppercase;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '.dsh-float-btn{appearance:none;flex:none;width:19px;height:19px;padding:0;border:0;border-radius:5px;',
+      /* 类型标记：这张卡是待办还是默认便签。 */
+      '.dsh-float-kind{flex:none;margin:0 6px 0 0;padding:1px 6px;border-radius:999px;',
+      'background:rgba(63,53,32,.13);color:var(--ink);font-size:9px;font-weight:700;',
+      'letter-spacing:.04em;line-height:14px;white-space:nowrap}',
+      '.dsh-float-kind[data-kind="todo"]{background:rgba(63,53,32,.26)}',
+      '.dsh-float-btn{appearance:none;flex:none;width:21px;height:21px;padding:0;border:0;border-radius:5px;',
       'background:transparent;color:var(--soft);font:inherit;font-size:13px;line-height:1;cursor:pointer;',
       'display:inline-flex;align-items:center;justify-content:center}',
+      '.dsh-float-btn svg{display:block}',
+      '.dsh-float-btn--create{background:rgba(63,53,32,.1);margin-right:2px}',
+      '.dsh-float-btn--create:hover{background:rgba(63,53,32,.2)}',
       '.dsh-float-btn:hover{background:rgba(63,53,32,.1);color:var(--ink)}',
       '.dsh-float-btn.is-on{color:var(--ink);background:rgba(63,53,32,.12)}',
       '.dsh-float-body{flex:1 1 auto;min-height:0;overflow:auto;padding:9px 12px 4px;font-size:13.5px;',
-      'font-weight:500;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}',
+      'font-weight:500;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}',
+      '.dsh-float-empty{color:var(--soft);opacity:.72}',
+      '.dsh-float-edit{display:block;width:100%;height:100%;min-height:64px;box-sizing:border-box;margin:-2px -2px 0;',
+      'padding:2px;border:0;border-radius:4px;background:rgba(255,255,255,.34);color:inherit;',
+      'font:inherit;line-height:inherit;resize:none;outline:none}',
       '.dsh-float-todos{display:flex;flex-direction:column;gap:5px}',
       '.dsh-float-todo{display:flex;align-items:flex-start;gap:7px}',
       '.dsh-float-check{appearance:none;flex:none;width:14px;height:14px;margin:2px 0 0;padding:0;border-radius:4px;',
@@ -593,6 +615,41 @@ window.__ModuleLoader__.load({
       },
         h('rect', { x: 1.8, y: 1.8, width: 12.4, height: 12.4, rx: 2 }),
         h('rect', { x: 7.6, y: 7.6, width: 4.8, height: 4.4, rx: 1, fill: 'currentColor', stroke: 'none' }),
+      );
+    }
+
+    /** 加号：比字符更实、更大。 */
+    function PlusGlyph() {
+      return h('svg', {
+        width: 15,
+        height: 15,
+        viewBox: '0 0 16 16',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.9,
+        strokeLinecap: 'round',
+        'aria-hidden': true,
+        style: { display: 'block' },
+      }, h('path', { d: 'M8 3v10M3 8h10' }));
+    }
+
+    /** 图钉：置顶实心，取消置顶空心加斜线。 */
+    function PinGlyph(props) {
+      const solid = props.solid === true;
+      return h('svg', {
+        width: 14,
+        height: 14,
+        viewBox: '0 0 16 16',
+        fill: solid ? 'currentColor' : 'none',
+        stroke: solid ? 'none' : 'currentColor',
+        strokeWidth: 1.4,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true,
+        style: { display: 'block' },
+      },
+        h('path', { d: 'M8 1.6a3.4 3.4 0 0 0-3.4 3.4c0 1.35.78 2.5 1.9 3.05l-.55 5.55L8 12.4l2.05 1.2-.55-5.55A3.4 3.4 0 0 0 11.4 5 3.4 3.4 0 0 0 8 1.6z' }),
+        solid ? null : h('path', { d: 'M2.2 13.8 13.8 2.2' }),
       );
     }
 
@@ -939,6 +996,8 @@ window.__ModuleLoader__.load({
       const emit = () => {
         for (const fn of [...listeners]) fn(state);
       };
+      /** 宿主是否已经给过一份可用的布局快照。 */
+      let hydrated = false;
       const take = (value) => {
         if (value === null || typeof value !== 'object' || Array.isArray(value)) return;
         state = value;
@@ -954,7 +1013,18 @@ window.__ModuleLoader__.load({
         /** 宿主返回整面墙时顺带把悬浮布局与设置接过来。 */
         applyHost(floating, nextSettings) {
           if (nextSettings !== null && typeof nextSettings === 'object') settings = nextSettings;
-          take(floating);
+          // 首次挂载取宿主的布局；之后以本地为准。
+          // 否则一次稍晚返回的旧快照会把刚点下的置顶/拖动盖回去，表现为「置顶自己掉了」。
+          if (!hydrated && floating !== null && typeof floating === 'object' && !Array.isArray(floating)) {
+            state = floating;
+            hydrated = true;
+            emit();
+            return;
+          }
+          // 布局不再整体替换，但设置变了要让订阅者重渲染（切换显示方式就靠这个）。
+          // 换一个新引用，useState 才会真的重新渲染。
+          state = { ...state };
+          emit();
         },
         /** 当前显示方式：`overlay` 用窗口内浮层，`window` 交给系统级窗口。 */
         settings: () => settings,
@@ -982,7 +1052,9 @@ window.__ModuleLoader__.load({
           if (state[id] === undefined) return;
           state = { ...state, [id]: { ...state[id], ...patch } };
           emit();
-          void writeWall({ op: 'layout', id, layout: patch }).then(adopt).catch(() => {});
+          // 本地已经是乐观更新后的正确值；不 adopt 返回值，免得两个并发请求
+          // 乱序返回时用旧快照把新状态盖回去。
+          void writeWall({ op: 'layout', id, layout: patch }).catch(() => {});
         },
         bringToFront(id) {
           const current = state[id];
@@ -1011,6 +1083,36 @@ window.__ModuleLoader__.load({
       const drag = React.useRef(null);
       const pending = React.useRef(null);
       const [preview, setPreview] = React.useState(null);
+      /** 新建出来的空白卡自动进编辑态，省一次点击。 */
+      const [editing, setEditing] = React.useState(() => note.text === '');
+      const [draft, setDraft] = React.useState(note.text);
+      const field = React.useRef(null);
+
+      React.useEffect(() => {
+        if (editing) return undefined;
+        setDraft(note.text);
+        return undefined;
+      }, [editing, note.text]);
+
+      React.useEffect(() => {
+        if (!editing) return undefined;
+        const timer = setTimeout(() => {
+          try {
+            field.current?.focus();
+            const length = field.current?.value.length ?? 0;
+            field.current?.setSelectionRange(length, length);
+          } catch {
+            // 输入框已经不在。
+          }
+        }, 0);
+        return () => clearTimeout(timer);
+      }, [editing]);
+
+      const commitText = () => {
+        const text = draft.trim();
+        setEditing(false);
+        if (text !== '' && text !== note.text) props.onSaveText(note.id, text);
+      };
 
       const box = preview !== null ? { ...layout, ...preview } : layout;
       const collapsed = layout.collapsed === true;
@@ -1090,8 +1192,20 @@ window.__ModuleLoader__.load({
           onPointerUp: end,
           onPointerCancel: end,
         },
-          h('span', { className: 'dsh-float-title' },
-            note.category !== '' ? note.category : (note.kind === 'todo' ? t('todo') : t('title'))),
+          h('span', {
+            className: 'dsh-float-kind',
+            'data-kind': note.kind === 'todo' ? 'todo' : 'note',
+          }, note.kind === 'todo' ? t('floatKindTodo') : t('floatKindDefault')),
+          h('span', { className: 'dsh-float-title' }, note.category),
+          h('button', {
+            type: 'button',
+            className: 'dsh-float-btn dsh-float-btn--create',
+            title: t('floatCreate'),
+            'aria-label': t('floatCreate'),
+            disabled,
+            onPointerDown: (event) => event.stopPropagation(),
+            onClick: () => props.onCreate(note),
+          }, PlusGlyph()),
           h('button', {
             type: 'button',
             className: `dsh-float-btn${topmost ? ' is-on' : ''}`,
@@ -1100,7 +1214,7 @@ window.__ModuleLoader__.load({
             'aria-pressed': topmost ? 'true' : 'false',
             onPointerDown: (event) => event.stopPropagation(),
             onClick: () => props.onChangeLayout({ topmost: !topmost }),
-          }, topmost ? '⇧' : '⇩'),
+          }, PinGlyph({ solid: topmost })),
           h('button', {
             type: 'button',
             className: 'dsh-float-btn',
@@ -1121,29 +1235,65 @@ window.__ModuleLoader__.load({
         ),
         collapsed
           ? null
-          : h('div', { className: 'dsh-float-body' },
-              note.kind === 'todo'
-                ? h('div', { className: 'dsh-float-todos' },
-                    items.length === 0
-                      ? h('span', null, note.text)
-                      : items.map((item) => h('div', { className: 'dsh-float-todo', key: item.id },
-                          h('button', {
-                            type: 'button',
-                            role: 'checkbox',
-                            className: 'dsh-float-check',
-                            'aria-checked': item.done === true ? 'true' : 'false',
-                            'aria-label': item.text,
-                            disabled,
-                            onPointerDown: (event) => event.stopPropagation(),
-                            onClick: (event) => {
-                              event.stopPropagation();
-                              props.onToggleCheck(note, item);
-                            },
-                          }, item.done === true ? CheckIcon() : null),
-                          h('span', { className: `dsh-float-todo-text${item.done === true ? ' is-done' : ''}` }, item.text),
-                        )),
-                  )
-                : note.text,
+          : h('div', {
+                className: 'dsh-float-body',
+                onPointerDown: (event) => event.stopPropagation(),
+                onClick: () => { if (!disabled && !collapsed && !editing) setEditing(true); },
+              },
+              editing
+                ? h('textarea', {
+                    ref: field,
+                    className: 'dsh-float-edit',
+                    value: draft,
+                    'aria-label': t('floatEditLabel'),
+                    onChange: (event) => setDraft(event.target.value),
+                    onPointerDown: (event) => event.stopPropagation(),
+                    onBlur: (event) => {
+                      // 点卡内按钮算「保存」，不算离开。
+                      const next = event.relatedTarget;
+                      const box = event.currentTarget.closest('.dsh-float-card');
+                      if (next !== null && box !== null && box.contains(next)) return;
+                      commitText();
+                    },
+                    onKeyDown: (event) => {
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        setEditing(false);
+                        setDraft(note.text);
+                        return;
+                      }
+                      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                        event.preventDefault();
+                        commitText();
+                      }
+                    },
+                  })
+                : h(React.Fragment, null,
+                    note.kind === 'todo'
+                      ? h('div', { className: 'dsh-float-todos' },
+                          items.length === 0
+                            ? h('span', { className: 'dsh-float-empty' }, t('floatEmptyHint'))
+                            : items.map((item) => h('div', { className: 'dsh-float-todo', key: item.id },
+                                h('button', {
+                                  type: 'button',
+                                  role: 'checkbox',
+                                  className: 'dsh-float-check',
+                                  'aria-checked': item.done === true ? 'true' : 'false',
+                                  'aria-label': item.text,
+                                  disabled,
+                                  onPointerDown: (event) => event.stopPropagation(),
+                                  onClick: (event) => {
+                                    event.stopPropagation();
+                                    props.onToggleCheck(note, item);
+                                  },
+                                }, item.done === true ? CheckIcon() : null),
+                                h('span', { className: `dsh-float-todo-text${item.done === true ? ' is-done' : ''}` }, item.text),
+                              )),
+                        )
+                      : (note.text === ''
+                          ? h('span', { className: 'dsh-float-empty' }, t('floatEmptyHint'))
+                          : note.text),
+                  ),
             ),
         collapsed
           ? null
@@ -1225,6 +1375,46 @@ window.__ModuleLoader__.load({
         }
       };
 
+      /** 悬浮卡里改完正文：写回墙上同一张便签。 */
+      const saveText = async (id, text) => {
+        setBusy(true);
+        try {
+          const value = await writeWall({ op: 'update', id, text });
+          if (!alive.current) return;
+          setNotes(Array.isArray(value?.notes) ? value.notes : []);
+          setProblem('');
+        } catch (error) {
+          if (alive.current) setProblem(error instanceof Error ? error.message : String(error));
+        } finally {
+          if (alive.current) setBusy(false);
+        }
+      };
+
+      /** 从一张卡新增同类型的空白卡：待办开待办，默认开默认。 */
+      const createSibling = async (source) => {
+        if (busy) return;
+        setBusy(true);
+        try {
+          const value = await writeWall({
+            op: 'create',
+            kind: source !== null && source !== undefined && source.kind === 'todo' ? 'todo' : 'note',
+          });
+          if (!alive.current) return;
+          setNotes(Array.isArray(value?.notes) ? value.notes : []);
+          floatStore.applyHost(value?.floating, value?.settings);
+          setProblem('');
+        } catch (error) {
+          if (alive.current) {
+            const message = error instanceof Error ? error.message : String(error);
+            setProblem(error !== null && error !== undefined && error.code === 'conflict'
+              ? t('floatLimit', { max: MAX_FLOAT })
+              : t('floatFailed', { message }));
+          }
+        } finally {
+          if (alive.current) setBusy(false);
+        }
+      };
+
       const entries = Object.entries(layouts)
         .map(([id, layout]) => ({ id, layout, note: notes.find((item) => item.id === id) }))
         .filter((entry) => entry.note !== undefined && entry.note.archivedAt === undefined);
@@ -1254,6 +1444,8 @@ window.__ModuleLoader__.load({
           focused: (layout.z ?? 0) === top,
           onClose: () => floatStore.remove(id),
           onRaise: () => floatStore.bringToFront(id),
+          onCreate: (source) => void createSibling(source),
+          onSaveText: (id, text) => void saveText(id, text),
           onChangeLayout: (patch) => floatStore.patch(id, patch),
           onToggleCheck: toggleCheck,
         })),

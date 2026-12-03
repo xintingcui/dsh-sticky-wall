@@ -78,6 +78,10 @@ Tear a note off the wall and it floats as its own small card — it stays visibl
 - **Mutually exclusive**: only one mode renders at a time; switching makes the other step aside, never a duplicate.
 - **Limit 10**: the 11th note is refused with a hint to unfloat one first.
 - **Editable**: click the card body to edit in place; to-do items can be checked; changes sync back to the wall.
+- **Kind badge**: each floating card shows “To-do” or “Note” at the left of its header.
+- **New of the same kind**: the “＋” button creates a blank card of the card's own kind and floats it immediately.
+- **Keep on top**: the “⇧/⇩” button pins the card above other windows. In the in-app layer it stays on top of
+  other cards; as a desktop window it stays always-on-top until you switch it off.
 - **Auto show**: the “Show after load” setting restores floating notes when DSH starts.
 - **Persisted layout**: position, size and collapsed state live in the storage domain, shared by both modes.
 

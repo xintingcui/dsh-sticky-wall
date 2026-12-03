@@ -8,7 +8,7 @@ import { registerRoutes } from '../lib/routes.js'
 
 const BASE = '/dsh-sticky-wall/api'
 
-async function harness() {
+async function harness(options = {}) {
   const store = new NotesStore({ table: memoryTable() })
   let route = null
   const webCtx = {
@@ -21,8 +21,12 @@ async function harness() {
     },
     effect: (fn) => fn(),
   }
-  const dispose = registerRoutes(webCtx, { store, ready: () => store.ready() })
-  return { store, route, dispose, request: (options) => request(route, options) }
+  const dispose = registerRoutes(webCtx, {
+    store,
+    ready: () => store.ready(),
+    ...(options.float === undefined ? {} : { float: options.float }),
+  })
+  return { store, route, dispose, request: (options2) => request(route, options2) }
 }
 
 function request(route, { method = 'GET', path = `${BASE}/notes`, body, origin, host = '127.0.0.1:59530' } = {}) {
@@ -156,4 +160,48 @@ test('wrong methods and unknown paths are errors', async () => {
 test('the disposer removes the route', async () => {
   const box = await harness()
   assert.equal(typeof box.dispose, 'function')
+})
+
+/** 悬浮门面桩：只实现路由用到的几个方法。 */
+function floatStub({ full = false } = {}) {
+  return {
+    max: () => 10,
+    peek: () => ({ floating: {}, settings: { windowMode: 'overlay', autoShow: true } }),
+    async create(kind) {
+      if (full) return { ok: false, reason: 'full' }
+      return { ok: true, note: { id: `n-created-${kind}`, kind, text: '' } }
+    },
+  }
+}
+
+test('create floats a blank note of the requested kind', async () => {
+  const box = await harness({ float: floatStub() })
+  const response = await box.request({
+    method: 'POST',
+    body: { op: 'create', kind: 'todo' },
+  })
+  assert.equal(response.status, 200)
+  assert.equal(response.body.ok, true)
+  assert.equal(response.body.value.note.kind, 'todo')
+  assert.equal(response.body.value.note.text, '')
+})
+
+test('create reports 409 when the floating limit is reached', async () => {
+  const box = await harness({ float: floatStub({ full: true }) })
+  const response = await box.request({
+    method: 'POST',
+    body: { op: 'create', kind: 'note' },
+  })
+  assert.equal(response.status, 409)
+  assert.equal(response.body.ok, false)
+  assert.match(response.body.error.message, /10/)
+})
+
+test('create without a float facade is unavailable', async () => {
+  const box = await harness()
+  const response = await box.request({
+    method: 'POST',
+    body: { op: 'create', kind: 'note' },
+  })
+  assert.equal(response.status, 503)
 })
