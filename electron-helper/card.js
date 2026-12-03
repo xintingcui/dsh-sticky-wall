@@ -12,6 +12,7 @@ const bodyEl = document.getElementById('body')
 const timeEl = document.getElementById('time')
 const progressEl = document.getElementById('progress')
 const collapseBtn = document.getElementById('collapse')
+const topmostBtn = document.getElementById('topmost')
 const closeBtn = document.getElementById('close')
 const resizeEl = document.getElementById('resize')
 
@@ -39,6 +40,11 @@ function render() {
   card.classList.toggle('collapsed', collapsed === true)
   collapseBtn.textContent = collapsed ? '+' : '−'
   collapseBtn.setAttribute('aria-label', collapsed ? '展开' : '折叠')
+  // 置顶状态：按下表示这张卡固定在其它窗口之上。
+  const topmost = current.topmost !== false
+  topmostBtn.setAttribute('aria-pressed', topmost ? 'true' : 'false')
+  topmostBtn.title = topmost ? '取消置顶' : '置顶'
+  topmostBtn.textContent = topmost ? '⇧' : '⇩'
   titleEl.textContent = note.category !== '' && typeof note.category === 'string'
     ? note.category
     : (note.kind === 'todo' ? '待办' : '便签')
@@ -141,6 +147,11 @@ closeBtn.addEventListener('click', () => {
   void mutate({ op: 'close', id: current.note.id })
 })
 
+topmostBtn.addEventListener('click', () => {
+  if (current === null) return
+  void mutate({ op: 'layout', id: current.note.id, layout: { topmost: current.topmost === false } })
+})
+
 // 右下角缩放：用屏幕坐标算增量，窗口自身移动不会让手感漂。
 resizeEl.addEventListener('pointerdown', (event) => {
   if (event.button !== 0 || current === null) return
@@ -170,7 +181,11 @@ resizeEl.addEventListener('pointerup', endDrag)
 resizeEl.addEventListener('pointercancel', endDrag)
 
 window.floatCard.onData((data) => {
-  current = { note: data.note, collapsed: data.collapsed === true }
+  current = {
+    note: data.note,
+    collapsed: data.collapsed === true,
+    topmost: data.topmost !== false,
+  }
   render()
 })
 

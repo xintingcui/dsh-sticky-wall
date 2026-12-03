@@ -72,13 +72,22 @@ function pushData(id, note, layout) {
   win.webContents.send('card:data', {
     note,
     collapsed: layout.collapsed === true,
+    topmost: layout.topmost !== false,
     focused: false,
   })
+}
+
+/** 置顶开关：Windows 上用 screen-saver 层级才能盖住全屏应用。 */
+function applyTopmost(win, topmost) {
+  if (win === undefined || win.isDestroyed()) return
+  if (topmost === true) win.setAlwaysOnTop(true, 'screen-saver')
+  else win.setAlwaysOnTop(false)
 }
 
 /** 建一张卡片的窗口。 */
 function createCard(id, note, layout) {
   const collapsed = layout.collapsed === true
+  const topmost = layout.topmost !== false
   const win = new BrowserWindow({
     x: Math.round(layout.x),
     y: Math.round(layout.y),
@@ -87,7 +96,7 @@ function createCard(id, note, layout) {
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
-    alwaysOnTop: true,
+    alwaysOnTop: topmost,
     skipTaskbar: true,
     resizable: false,
     hasShadow: false,
@@ -103,7 +112,7 @@ function createCard(id, note, layout) {
       backgroundThrottling: false,
     },
   })
-  win.setAlwaysOnTop(true, 'screen-saver')
+  applyTopmost(win, topmost)
   win.setMenuBarVisibility(false)
   win.once('ready-to-show', () => win.showInactive())
   win.loadFile(path.join(__dirname, 'card.html'))
@@ -141,7 +150,8 @@ function reconcile(state) {
     [...next.entries()].map(([id, entry]) => [
       id,
       entry.note.updatedAt,
-      entry.layout.x, entry.layout.y, entry.layout.w, entry.layout.h, entry.layout.collapsed,
+      entry.layout.x, entry.layout.y, entry.layout.w, entry.layout.h,
+      entry.layout.collapsed, entry.layout.topmost,
     ]),
   )
   if (signature === lastSignature) return
@@ -155,6 +165,9 @@ function reconcile(state) {
     }
     const previous = layouts.get(id)
     layouts.set(id, { ...entry.layout })
+    if (previous !== undefined && previous.topmost !== entry.layout.topmost) {
+      applyTopmost(win, entry.layout.topmost !== false)
+    }
     if (
       previous === undefined
       || previous.x !== entry.layout.x

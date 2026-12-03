@@ -103,6 +103,8 @@ window.__ModuleLoader__.load({
       floatExpand: '展开悬浮便签',
       floatCollapse: '收起悬浮便签',
       floatClose: '收回这张便签',
+      floatPin: '置顶',
+      floatPinned: '取消置顶',
       floatEmpty: '没有悬浮的便签',
       floatSettings: '悬浮设置',
       floatMode: '显示方式',
@@ -189,6 +191,8 @@ window.__ModuleLoader__.load({
       floatExpand: 'Expand floating note',
       floatCollapse: 'Collapse floating note',
       floatClose: 'Unfloat this note',
+      floatPin: 'Keep on top',
+      floatPinned: 'Stop keeping on top',
       floatEmpty: 'No floating notes',
       floatSettings: 'Floating settings',
       floatMode: 'Show as',
@@ -422,6 +426,7 @@ window.__ModuleLoader__.load({
       'background:transparent;color:var(--soft);font:inherit;font-size:13px;line-height:1;cursor:pointer;',
       'display:inline-flex;align-items:center;justify-content:center}',
       '.dsh-float-btn:hover{background:rgba(63,53,32,.1);color:var(--ink)}',
+      '.dsh-float-btn.is-on{color:var(--ink);background:rgba(63,53,32,.12)}',
       '.dsh-float-body{flex:1 1 auto;min-height:0;overflow:auto;padding:9px 12px 4px;font-size:13.5px;',
       'font-weight:500;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}',
       '.dsh-float-todos{display:flex;flex-direction:column;gap:5px}',
@@ -982,6 +987,8 @@ window.__ModuleLoader__.load({
         bringToFront(id) {
           const current = state[id];
           if (current === undefined) return;
+          // 置顶的卡片固定在非置顶之上，点它不用再抬。
+          if (current.topmost !== false) return;
           const top = Math.max(0, ...Object.values(state).map((layout) => layout.z ?? 0));
           if ((current.z ?? 0) === top) return;
           state = { ...state, [id]: { ...current, z: top + 1 } };
@@ -1007,6 +1014,7 @@ window.__ModuleLoader__.load({
 
       const box = preview !== null ? { ...layout, ...preview } : layout;
       const collapsed = layout.collapsed === true;
+      const topmost = layout.topmost !== false;
       const height = collapsed ? 33 : box.h;
 
       const begin = (kind) => (event) => {
@@ -1071,7 +1079,8 @@ window.__ModuleLoader__.load({
           top: `${box.y}px`,
           width: `${box.w}px`,
           height: `${height}px`,
-          zIndex: box.z,
+          // 置顶的卡片整体抬到非置顶之上（+1000），置顶之间仍按 z 排。
+          zIndex: topmost ? 1000 + box.z : box.z,
         },
       },
         h('div', {
@@ -1083,6 +1092,15 @@ window.__ModuleLoader__.load({
         },
           h('span', { className: 'dsh-float-title' },
             note.category !== '' ? note.category : (note.kind === 'todo' ? t('todo') : t('title'))),
+          h('button', {
+            type: 'button',
+            className: `dsh-float-btn${topmost ? ' is-on' : ''}`,
+            title: topmost ? t('floatPinned') : t('floatPin'),
+            'aria-label': topmost ? t('floatPinned') : t('floatPin'),
+            'aria-pressed': topmost ? 'true' : 'false',
+            onPointerDown: (event) => event.stopPropagation(),
+            onClick: () => props.onChangeLayout({ topmost: !topmost }),
+          }, topmost ? '⇧' : '⇩'),
           h('button', {
             type: 'button',
             className: 'dsh-float-btn',
@@ -1215,7 +1233,13 @@ window.__ModuleLoader__.load({
       // 否则同一张便签会同时出现在浮层和桌面窗口里（两份）。
       if (floatStore.settings().windowMode === 'window') return null;
       if (entries.length === 0) return null;
-      const top = Math.max(0, ...Object.values(layouts).map((layout) => layout.z ?? 0));
+      // 只有非置顶的卡片参与「点一下就抬到最上」；置顶的卡片本来就固定在上层。
+      const top = Math.max(
+        0,
+        ...Object.values(layouts)
+          .filter((layout) => layout.topmost === false)
+          .map((layout) => layout.z ?? 0),
+      );
 
       return h('div', { className: 'dsh-float-layer', 'data-dsh-sticky-wall': 'float' },
         h('style', { key: 'dsh-sticky-wall-float-style' }, STYLE),
