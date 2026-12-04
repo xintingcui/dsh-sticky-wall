@@ -25,7 +25,9 @@ function argValue(name) {
 
 const ENDPOINT = argValue('endpoint')
 const TOKEN = argValue('token')
-const POLL_MS = 2000
+/** 轮询间隔：有窗口时快一些，空闲时慢一些。 */
+const POLL_ACTIVE_MS = 350
+const POLL_IDLE_MS = 600
 const COLLAPSED_HEIGHT = 33
 
 /** noteId → BrowserWindow */
@@ -199,15 +201,28 @@ async function refresh() {
   }
 }
 
+/** 递归排下一拍；有窗口时快、空闲时慢。 */
+function schedulePoll() {
+  if (quitting) return
+  if (pollTimer !== null) clearTimeout(pollTimer)
+  const delay = windows.size > 0 ? POLL_ACTIVE_MS : POLL_IDLE_MS
+  pollTimer = setTimeout(async () => {
+    pollTimer = null
+    await refresh()
+    schedulePoll()
+  }, delay)
+  if (pollTimer.unref !== undefined) pollTimer.unref()
+}
+
 app.whenReady().then(async () => {
   await refresh()
-  pollTimer = setInterval(() => { void refresh() }, POLL_MS)
-  if (pollTimer.unref !== undefined) pollTimer.unref()
+  schedulePoll()
 })
 
 app.on('window-all-closed', () => {
   quitting = true
-  if (pollTimer !== null) clearInterval(pollTimer)
+  if (pollTimer !== null) clearTimeout(pollTimer)
+  pollTimer = null
   app.quit()
 })
 

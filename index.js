@@ -47,13 +47,15 @@ export function apply(ctx) {
   const floatReady = new Promise((resolve) => { resolveFloat = resolve })
 
   /** 按「当前模式 + 是否还有浮出的便签」启停系统级窗口。 */
+  /**
+   * 按显示方式启停系统级窗口。
+   *
+   * 窗口模式下常驻 helper：哪怕当前没有浮出的便签也保持进程在跑，
+   * 这样从便签墙点「浮出」时只差建窗，不等 Electron 冷启动。
+   */
   async function syncWindows() {
     if (windows === null || layoutStore === null || settingStore === null) return
     if (settingStore.get().windowMode !== 'window') {
-      windows.stop()
-      return
-    }
-    if (layoutStore.count() === 0) {
       windows.stop()
       return
     }
@@ -137,9 +139,10 @@ export function apply(ctx) {
         const { endpoint, token } = await bridge.start()
         windows = createFloatWindows({ endpoint, token, helperDir: HELPER_DIR })
 
-        // 只有「窗口模式 + 加载后自动显示 + 确实有浮出的便签」才在启动时拉起。
+        // 窗口模式就预热 helper（不管现在有没有浮出的便签），
+        // 点「浮出」时不用再等 Electron 冷启动。其它模式不占进程。
         const current = settingStore.get()
-        if (current.windowMode === 'window' && current.autoShow && layoutStore.count() > 0) {
+        if (current.windowMode === 'window') {
           await windows.start()
         }
       } catch (error) {

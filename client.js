@@ -1013,15 +1013,41 @@ window.__ModuleLoader__.load({
         /** 宿主返回整面墙时顺带把悬浮布局与设置接过来。 */
         applyHost(floating, nextSettings) {
           if (nextSettings !== null && typeof nextSettings === 'object') settings = nextSettings;
-          // 首次挂载取宿主的布局；之后以本地为准。
-          // 否则一次稍晚返回的旧快照会把刚点下的置顶/拖动盖回去，表现为「置顶自己掉了」。
+
           if (!hydrated && floating !== null && typeof floating === 'object' && !Array.isArray(floating)) {
             state = floating;
             hydrated = true;
             emit();
             return;
           }
-          // 布局不再整体替换，但设置变了要让订阅者重渲染（切换显示方式就靠这个）。
+
+          if (floating !== null && typeof floating === 'object' && !Array.isArray(floating)) {
+            // 只对齐「有/没有」，不覆盖字段：
+            //  · 系统级窗口里点 × 收回的卡，宿主已经没这条记录了，本地必须跟着删，
+            //    否则切到浮层模式会把已经关掉的卡又画出来；
+            //  · 但刚点下的置顶/拖动不能被稍晚返回的旧快照盖回去，所以不覆盖值。
+            const next = { ...state };
+            let changed = false;
+            for (const id of Object.keys(next)) {
+              if (floating[id] === undefined) {
+                delete next[id];
+                changed = true;
+              }
+            }
+            for (const id of Object.keys(floating)) {
+              if (next[id] === undefined) {
+                next[id] = floating[id];
+                changed = true;
+              }
+            }
+            if (changed) {
+              state = next;
+              emit();
+              return;
+            }
+          }
+
+          // 没有布局变化，但设置可能变了（切换显示方式就靠这个 emit）。
           // 换一个新引用，useState 才会真的重新渲染。
           state = { ...state };
           emit();
